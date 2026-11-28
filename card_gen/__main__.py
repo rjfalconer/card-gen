@@ -1,0 +1,24 @@
+"""Command-line entry point for card-gen."""
+
+import argparse
+from pathlib import Path
+
+from .card_generator import CardGenerator
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate a deck from PNG artwork.")
+    parser.add_argument("--output", type=Path, default=Path("bin"))
+    parser.add_argument("--no-preview", action="store_true")
+    args = parser.parse_args()
+
+    try:
+        generator = CardGenerator()
+        generator.generate_cards(args.output, preview=not args.no_preview)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"card-gen: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

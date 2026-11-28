@@ -1,0 +1,135 @@
+"""Compose a deck from suit and rank artwork."""
+
+from pathlib import Path
+
+from PIL import Image
+
+from .config import Config
+
+# Coordinates within the printable area, expressed as fractions of the
+# distance the top-left corner of a pip can move. Bottom pips rotate 180°.
+PIP_TOP = {
+    "2": ((0.5, 0),),
+    "3": ((0.5, 0),),
+    "4": ((0, 0), (1, 0)),
+    "5": ((0, 0), (1, 0)),
+    "6": ((0, 0), (1, 0)),
+    "7": ((0, 0), (1, 0)),
+    "8": ((0, 0), (1, 0)),
+    "9": ((0, 0), (1, 0), (0, 1 / 3), (1, 1 / 3)),
+    "10": ((0, 0), (1, 0), (0, 1 / 3), (1, 1 / 3)),
+}
+PIP_MIDDLE = {
+    "3": ((0.5, 0.5),),
+    "5": ((0.5, 0.5),),
+    "6": ((0, 0.5), (1, 0.5)),
+    "7": ((0, 0.5), (1, 0.5), (0.5, 0.25)),
+    "8": ((0, 0.5), (1, 0.5)),
+    "9": ((0.5, 0.5),),
+}
+
+
+def load_art(path: Path) -> Image.Image:
+    with Image.open(path) as art:
+        return art.convert("RGBA")
+
+
+def fit(art: Image.Image, size: tuple[int, int]) -> Image.Image:
+    scale = min(size[0] / art.width, size[1] / art.height)
+    dimensions = (max(1, round(art.width * scale)), max(1, round(art.height * scale)))
+    return art.resize(dimensions, Image.Resampling.LANCZOS)
+
+
+class CardGenerator:
+    def __init__(
+        self, config: Config | None = None, art_root: Path | str = "art", ranks_root: Path | str = "numbers"
+    ) -> None:
+        self.config = config if config is not None else Config()
+        self.config.validate()
+        self.art_root = Path(art_root)
+        self.ranks_root = Path(ranks_root)
+
+    def generate_cards(
+        self,
+        output_dir: Path | str = "bin",
+        *,
+        preview: bool = True,
+    ) -> None:
+        config = self.config
+        config.validate()
+        frame = load_art(self.art_root / "frame.png")
+        if frame.width <= 2 * config.frame_horizontal_margin or frame.height <= 2 * config.frame_vertical_margin:
+            raise ValueError("The frame must have space inside the printable margins")
+
+        output = Path(output_dir)
+        output.mkdir(parents=True, exist_ok=True)
+        sheet = None
+        if preview:
+            sheet = Image.new("RGBA", (len(config.card_values) * frame.width, config.total_suits * frame.height))
+
+        for suit_index in range(config.total_suits):
+            suit_dir = self.ranks_root / f"suit-{suit_index}"
+            suit = load_art(self.art_root / f"suit-{suit_index}.png")
+            for rank_index, rank in enumerate(config.card_values):
+                card = self._build_card(frame, suit, suit_dir, rank)
+                card.save(output / f"suit_{suit_index}_card_{rank}.png")
+                if sheet is not None:
+                    sheet.paste(card, (rank_index * frame.width, suit_index * frame.height))
+
+        if sheet is not None:
+            sheet.save(output / "preview.png")
+
+    def _build_card(
+        self, frame: Image.Image, suit: Image.Image, suit_dir: Path, rank: str
+    ) -> Image.Image:
+        config = self.config
+        card = frame.copy()
+        glyph = load_art(suit_dir / f"{rank}.png")
+        if rank == "A":
+            centre = fit(suit, (config.ace_size, config.ace_size))
+            card.alpha_composite(centre, ((card.width - centre.width) // 2, (card.height - centre.height) // 2))
+        elif rank in PIP_TOP:
+            self._draw_pips(card, suit, rank)
+
+        self._draw_indices(card, glyph, suit)
+        return card
+
+    def _draw_pips(self, card: Image.Image, suit: Image.Image, rank: str) -> None:
+        config = self.config
+        pip = fit(suit, (config.suit_indicator_width, config.suit_indicator_height))
+        upside_down = pip.transpose(Image.Transpose.ROTATE_180)
+        left, top = config.frame_horizontal_margin, config.frame_vertical_margin
+        width = card.width - 2 * left - pip.width
+        height = card.height - 2 * top - pip.height
+        positions = PIP_TOP[rank]
+        if rank in {"8", "10"}:
+            positions += ((0.5, 0.25),)
+
+        for x, y in positions:
+            card.alpha_composite(pip, (left + round(x * width), top + round(y * height)))
+            card.alpha_composite(
+                upside_down, (left + round((1 - x) * width), top + round((1 - y) * height))
+            )
+        for x, y in PIP_MIDDLE.get(rank, ()):
+            card.alpha_composite(pip, (left + round(x * width), top + round(y * height)))
+
+    def _draw_indices(self, card: Image.Image, glyph: Image.Image, suit: Image.Image) -> None:
+        config = self.config
+        number = fit(glyph, (config.number_width, config.number_height))
+        marker = fit(suit, (config.mini_suit_width, config.mini_suit_height))
+        width = max(config.number_width, config.mini_suit_width)
+        height = config.number_height + config.indicator_number_margin + config.mini_suit_height
+        index = Image.new("RGBA", (width, height))
+        number_xy = ((width - number.width) // 2, (config.number_height - number.height) // 2)
+        marker_y = config.number_height + config.indicator_number_margin
+        index.alpha_composite(number, number_xy)
+        index.alpha_composite(marker, ((width - marker.width) // 2, marker_y))
+
+        left, top = config.horizontal_margin, config.vertical_margin
+        right, bottom = card.width - left - width, card.height - top - height
+        upside_down = index.transpose(Image.Transpose.ROTATE_180)
+        card.alpha_composite(index, (left, top))
+        card.alpha_composite(upside_down, (right, bottom))
+        if config.support_left_handed:
+            card.alpha_composite(index, (right, top))
+            card.alpha_composite(upside_down, (left, bottom))
