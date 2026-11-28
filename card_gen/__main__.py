@@ -4,16 +4,19 @@ import argparse
 from pathlib import Path
 
 from .card_generator import CardGenerator
+from .config import Config
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate a deck from PNG artwork.")
+    parser = argparse.ArgumentParser(description="Generate a deck from a style's PNG artwork.")
+    parser.add_argument("--style", default="poker", help="style directory under the art root")
+    parser.add_argument("--art-root", type=Path, default=Path("art"))
     parser.add_argument("--output", type=Path, default=Path("bin"))
     parser.add_argument("--no-preview", action="store_true")
     args = parser.parse_args()
 
     try:
-        generator = CardGenerator()
+        generator = CardGenerator(Config(style=args.style), args.art_root)
         generator.generate_cards(args.output, preview=not args.no_preview)
     except (OSError, ValueError) as error:
         parser.exit(1, f"card-gen: {error}\n")

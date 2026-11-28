@@ -1,4 +1,4 @@
-"""Card dimensions and ranks."""
+"""Card dimensions and input style."""
 
 from dataclasses import dataclass, field
 
@@ -9,6 +9,7 @@ RANKS = ("A", *map(str, range(2, 11)), "J", "Q", "K")
 class Config:
     card_values: list[str] = field(default_factory=lambda: list(RANKS))
     total_suits: int = 4
+    style: str = "poker"
     ace_size: int = 250
     frame_horizontal_margin: int = 100
     frame_vertical_margin: int = 100
@@ -26,6 +27,8 @@ class Config:
     def validate(self) -> None:
         if self.total_suits < 1:
             raise ValueError("total_suits must be at least 1")
+        if not self.style or self.style in {".", ".."} or any(c in self.style for c in "/\\"):
+            raise ValueError("style must be a single directory name")
         if not self.card_values:
             raise ValueError("card_values cannot be empty")
         if set(self.card_values) - set(RANKS):

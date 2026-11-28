@@ -1,4 +1,4 @@
-"""Compose a deck from suit and rank artwork."""
+"""Compose a deck from the artwork belonging to one style."""
 
 from pathlib import Path
 
@@ -41,13 +41,10 @@ def fit(art: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 
 class CardGenerator:
-    def __init__(
-        self, config: Config | None = None, art_root: Path | str = "art", ranks_root: Path | str = "numbers"
-    ) -> None:
+    def __init__(self, config: Config | None = None, art_root: Path | str = "art") -> None:
         self.config = config if config is not None else Config()
         self.config.validate()
         self.art_root = Path(art_root)
-        self.ranks_root = Path(ranks_root)
 
     def generate_cards(
         self,
@@ -57,7 +54,8 @@ class CardGenerator:
     ) -> None:
         config = self.config
         config.validate()
-        frame = load_art(self.art_root / "frame.png")
+        style = self.art_root / config.style
+        frame = load_art(style / "frame.png")
         if frame.width <= 2 * config.frame_horizontal_margin or frame.height <= 2 * config.frame_vertical_margin:
             raise ValueError("The frame must have space inside the printable margins")
 
@@ -68,8 +66,8 @@ class CardGenerator:
             sheet = Image.new("RGBA", (len(config.card_values) * frame.width, config.total_suits * frame.height))
 
         for suit_index in range(config.total_suits):
-            suit_dir = self.ranks_root / f"suit-{suit_index}"
-            suit = load_art(self.art_root / f"suit-{suit_index}.png")
+            suit_dir = style / f"suit-{suit_index}"
+            suit = load_art(suit_dir / "suit.png")
             for rank_index, rank in enumerate(config.card_values):
                 card = self._build_card(frame, suit, suit_dir, rank)
                 card.save(output / f"suit_{suit_index}_card_{rank}.png")

@@ -7,26 +7,24 @@ from card_gen import CardGenerator, Config
 
 
 @pytest.fixture
-def art(tmp_path: Path) -> tuple[Path, Path]:
+def art(tmp_path: Path) -> Path:
     root = tmp_path / "art"
-    ranks = tmp_path / "numbers"
-    suit = ranks / "suit-0"
-    root.mkdir()
+    suit = root / "sample" / "suit-0"
     suit.mkdir(parents=True)
-    Image.new("RGBA", (320, 480), "white").save(root / "frame.png")
-    Image.new("RGBA", (45, 45), "blue").save(root / "suit-0.png")
+    Image.new("RGBA", (320, 480), "white").save(suit.parent / "frame.png")
+    Image.new("RGBA", (45, 45), "blue").save(suit / "suit.png")
     for rank in ("2", "K", "A"):
         Image.new("RGBA", (25, 40), "red").save(suit / f"{rank}.png")
-    return root, ranks
+    return root
 
 
-def test_numeric_card_layout_and_preview(art: tuple[Path, Path], tmp_path: Path) -> None:
+def test_numeric_card_layout_and_preview(art: Path, tmp_path: Path) -> None:
     output = tmp_path / "deck"
     config = Config(
-        total_suits=1, card_values=["2", "A"],
+        style="sample", total_suits=1, card_values=["2", "A"],
         suit_indicator_width=80, suit_indicator_height=80,
     )
-    CardGenerator(config, *art).generate_cards(output)
+    CardGenerator(config, art).generate_cards(output)
 
     with Image.open(output / "suit_0_card_A.png") as card:
         assert card.size == (320, 480)
@@ -38,9 +36,9 @@ def test_numeric_card_layout_and_preview(art: tuple[Path, Path], tmp_path: Path)
         assert sheet.size == (640, 480)
 
 
-def test_missing_rank_art_reports_the_source_path(art: tuple[Path, Path], tmp_path: Path) -> None:
-    config = Config(total_suits=1, card_values=["K"])
-    (art[1] / "suit-0" / "K.png").unlink()
+def test_missing_rank_art_reports_the_source_path(art: Path, tmp_path: Path) -> None:
+    config = Config(style="sample", total_suits=1, card_values=["K"])
+    (art / "sample" / "suit-0" / "K.png").unlink()
 
     with pytest.raises(FileNotFoundError, match=r"K\.png"):
-        CardGenerator(config, *art).generate_cards(tmp_path / "deck")
+        CardGenerator(config, art).generate_cards(tmp_path / "deck")

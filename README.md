@@ -1,6 +1,6 @@
 # card-gen
 
-Generate playing cards from PNG artwork.
+Generate playing cards from PNG artwork. The included `poker` and `tichu` styles each contain a frame, suit marks and rank glyphs.
 
 ## Generate a deck
 
@@ -8,12 +8,34 @@ From the checkout, install the package into a Python 3.10+ environment and run i
 
 ```sh
 python -m pip install -e .
-python -m card_gen --output bin/poker
+python -m card_gen --style poker --output bin/poker
+python -m card_gen --style tichu --output bin/tichu
 ```
 
-The `card-gen` command and `python generate.py` accept the same arguments. The default output directory is `bin`. The generator produces files named `suit_0_card_A.png` through `suit_3_card_K.png` and a `preview.png` contact sheet. Use `--no-preview` to generate individual assets only.
+The `card-gen` command and `python generate.py` accept the same arguments. The default output directory is `bin`. Each style produces files named `suit_0_card_A.png` through `suit_3_card_K.png` and a `preview.png` contact sheet. Use `--no-preview` when you only need the individual assets.
 
-Supply a frame at `art/frame.png`, one suit mark per suit at `art/suit-N.png`, and PNG rank glyphs under `numbers/suit-N/`.
+## Art layout
+
+```text
+art/
+  poker/
+    frame.png
+    suit-0/
+      suit.png
+      2.png
+      ...
+      J.png
+      Q.png
+      K.png
+      A.png
+    suit-1/
+    suit-2/
+    suit-3/
+  tichu/
+    ...
+```
+
+The frame sets the size of the finished card. Suit marks and rank glyphs are sized to fit and keep their aspect ratios. Tichu suit indices 0–3 correspond to red, green, blue and black. Use `--art-root` to read styles from another checkout or a private directory.
 
 ## Development
 

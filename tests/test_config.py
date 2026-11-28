@@ -9,6 +9,7 @@ def test_defaults_generate_a_full_poker_deck() -> None:
 
     assert config.card_values == ["A", *map(str, range(2, 11)), "J", "Q", "K"]
     assert config.total_suits == 4
+    assert config.style == "poker"
     assert config.ace_size == 250
     assert config.support_left_handed
 
@@ -21,6 +22,8 @@ def test_defaults_generate_a_full_poker_deck() -> None:
         ({"card_values": ["X"]}, "standard playing-card ranks"),
         ({"total_suits": 0}, "total_suits must be at least 1"),
         ({"ace_size": -10}, "ace_size must be positive"),
+        ({"style": ""}, "style must be a single directory name"),
+        ({"style": "../poker"}, "style must be a single directory name"),
         ({"frame_horizontal_margin": -5}, "frame_horizontal_margin cannot be negative"),
         ({"mini_suit_width": 0}, "mini_suit_width must be positive"),
     ],
