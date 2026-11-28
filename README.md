@@ -28,6 +28,8 @@ art/
       Q.png
       K.png
       A.png
+      faces/        optional
+        K.png
     suit-1/
     suit-2/
     suit-3/
@@ -35,7 +37,7 @@ art/
     ...
 ```
 
-The frame sets the size of the finished card. Suit marks and rank glyphs are sized to fit and keep their aspect ratios. Tichu suit indices 0–3 correspond to red, green, blue and black. Use `--art-root` to read styles from another checkout or a private directory.
+The frame sets the size of the finished card. Suit marks and rank glyphs are sized to fit and keep their aspect ratios. The generator uses the glyphs in the corners and enlarges the J, Q, K and A glyphs in the centre. Place a PNG in a suit's `faces/` directory to replace the centre artwork for that rank while retaining its corner glyph. Tichu suit indices 0–3 correspond to red, green, blue and black. Use `--art-root` to read styles from another checkout or a private directory.
 
 ## Development
 

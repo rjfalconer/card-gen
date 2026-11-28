@@ -10,7 +10,7 @@ class Config:
     card_values: list[str] = field(default_factory=lambda: list(RANKS))
     total_suits: int = 4
     style: str = "poker"
-    ace_size: int = 250
+    royalty_size: int = 300
     frame_horizontal_margin: int = 100
     frame_vertical_margin: int = 100
     indicator_number_margin: int = 10

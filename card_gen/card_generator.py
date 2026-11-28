@@ -6,6 +6,8 @@ from PIL import Image
 
 from .config import Config
 
+FACE_RANKS = frozenset("JQKA")
+
 # Coordinates within the printable area, expressed as fractions of the
 # distance the top-left corner of a pip can move. Bottom pips rotate 180°.
 PIP_TOP = {
@@ -83,10 +85,12 @@ class CardGenerator:
         config = self.config
         card = frame.copy()
         glyph = load_art(suit_dir / f"{rank}.png")
-        if rank == "A":
-            centre = fit(suit, (config.ace_size, config.ace_size))
-            card.alpha_composite(centre, ((card.width - centre.width) // 2, (card.height - centre.height) // 2))
-        elif rank in PIP_TOP:
+        if rank in FACE_RANKS:
+            portrait = suit_dir / "faces" / f"{rank}.png"
+            artwork = load_art(portrait) if portrait.is_file() else glyph
+            face = fit(artwork, (config.royalty_size, config.royalty_size))
+            card.alpha_composite(face, ((card.width - face.width) // 2, (card.height - face.height) // 2))
+        else:
             self._draw_pips(card, suit, rank)
 
         self._draw_indices(card, glyph, suit)

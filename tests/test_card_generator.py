@@ -13,27 +13,43 @@ def art(tmp_path: Path) -> Path:
     suit.mkdir(parents=True)
     Image.new("RGBA", (320, 480), "white").save(suit.parent / "frame.png")
     Image.new("RGBA", (45, 45), "blue").save(suit / "suit.png")
-    for rank in ("2", "K", "A"):
+    for rank in ("2", "J", "Q", "K", "A"):
         Image.new("RGBA", (25, 40), "red").save(suit / f"{rank}.png")
     return root
 
 
-def test_numeric_card_layout_and_preview(art: Path, tmp_path: Path) -> None:
+def test_rendering_uses_rank_glyph_for_each_face_card(art: Path, tmp_path: Path) -> None:
     output = tmp_path / "deck"
     config = Config(
-        style="sample", total_suits=1, card_values=["2", "A"],
+        style="sample", total_suits=1, card_values=["2", "J", "Q", "K", "A"],
         suit_indicator_width=80, suit_indicator_height=80,
     )
     CardGenerator(config, art).generate_cards(output)
 
-    with Image.open(output / "suit_0_card_A.png") as card:
-        assert card.size == (320, 480)
-        assert card.getpixel((160, 240)) == (0, 0, 255, 255)
+    for rank in ("J", "Q", "K", "A"):
+        with Image.open(output / f"suit_0_card_{rank}.png") as card:
+            assert card.size == (320, 480)
+            assert card.getpixel((160, 240)) == (255, 0, 0, 255)
     with Image.open(output / "suit_0_card_2.png") as card:
         assert card.getpixel((160, 125)) == (0, 0, 255, 255)
         assert card.getpixel((160, 240)) == (255, 255, 255, 255)
     with Image.open(output / "preview.png") as sheet:
-        assert sheet.size == (640, 480)
+        assert sheet.size == (1600, 480)
+
+
+def test_custom_face_only_replaces_centre(art: Path, tmp_path: Path) -> None:
+    faces = art / "sample" / "suit-0" / "faces"
+    faces.mkdir()
+    Image.new("RGBA", (70, 100), "green").save(faces / "K.png")
+    output = tmp_path / "deck"
+    config = Config(style="sample", total_suits=1, card_values=["K"], support_left_handed=False)
+    CardGenerator(config, art).generate_cards(output, preview=False)
+
+    with Image.open(output / "suit_0_card_K.png") as card:
+        assert card.getpixel((160, 240)) == (0, 128, 0, 255)
+        assert card.getpixel((45, 96)) == (255, 0, 0, 255)
+        assert card.getpixel((275, 96)) == (255, 255, 255, 255)
+    assert not (output / "preview.png").exists()
 
 
 def test_missing_rank_art_reports_the_source_path(art: Path, tmp_path: Path) -> None:
