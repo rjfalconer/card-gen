@@ -35,9 +35,16 @@ art/
     suit-3/
   tichu/
     ...
+    specials/     optional, ignored by Git
 ```
 
 The frame sets the size of the finished card. Suit marks and rank glyphs are sized to fit and keep their aspect ratios. The generator uses the glyphs in the corners and enlarges the J, Q, K and A glyphs in the centre. Place a PNG in a suit's `faces/` directory to replace the centre artwork for that rank while retaining its corner glyph. Tichu suit indices 0–3 correspond to red, green, blue and black. Use `--art-root` to read styles from another checkout or a private directory.
+
+For a Tichu deck, supply any of `dog.png`, `dragon.png`, `mj.png`, `phoenix.png` and `back.png` as finished cards. Put them in `art/tichu/specials/` or pass the directory with `--specials`. Files present there are copied as supplied and included in the preview.
+
+```powershell
+python -m card_gen --style tichu --specials C:\codex\tichu\cards --output bin/tichu
+```
 
 ## Development
 

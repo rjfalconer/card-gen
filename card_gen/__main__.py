@@ -12,12 +12,13 @@ def main() -> int:
     parser.add_argument("--style", default="poker", help="style directory under the art root")
     parser.add_argument("--art-root", type=Path, default=Path("art"))
     parser.add_argument("--output", type=Path, default=Path("bin"))
+    parser.add_argument("--specials", type=Path, help="directory of optional finished cards and back")
     parser.add_argument("--no-preview", action="store_true")
     args = parser.parse_args()
 
     try:
         generator = CardGenerator(Config(style=args.style), args.art_root)
-        generator.generate_cards(args.output, preview=not args.no_preview)
+        generator.generate_cards(args.output, specials_dir=args.specials, preview=not args.no_preview)
     except (OSError, ValueError) as error:
         parser.exit(1, f"card-gen: {error}\n")
     return 0

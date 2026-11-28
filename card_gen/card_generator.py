@@ -1,11 +1,13 @@
 """Compose a deck from the artwork belonging to one style."""
 
 from pathlib import Path
+from shutil import copyfile
 
 from PIL import Image
 
 from .config import Config
 
+SPECIAL_FILES = ("dog.png", "dragon.png", "mj.png", "phoenix.png", "back.png")
 FACE_RANKS = frozenset("JQKA")
 
 # Coordinates within the printable area, expressed as fractions of the
@@ -52,6 +54,7 @@ class CardGenerator:
         self,
         output_dir: Path | str = "bin",
         *,
+        specials_dir: Path | str | None = None,
         preview: bool = True,
     ) -> None:
         config = self.config
@@ -61,11 +64,18 @@ class CardGenerator:
         if frame.width <= 2 * config.frame_horizontal_margin or frame.height <= 2 * config.frame_vertical_margin:
             raise ValueError("The frame must have space inside the printable margins")
 
+        supplied = Path(specials_dir) if specials_dir is not None else style / "specials"
+        if specials_dir is not None and not supplied.is_dir():
+            raise FileNotFoundError(f"Special card directory does not exist: {supplied}")
+        extras = [supplied / name for name in SPECIAL_FILES if (supplied / name).is_file()]
+
         output = Path(output_dir)
         output.mkdir(parents=True, exist_ok=True)
         sheet = None
         if preview:
-            sheet = Image.new("RGBA", (len(config.card_values) * frame.width, config.total_suits * frame.height))
+            rows = config.total_suits + bool(extras)
+            columns = max(len(config.card_values), len(extras))
+            sheet = Image.new("RGBA", (columns * frame.width, rows * frame.height))
 
         for suit_index in range(config.total_suits):
             suit_dir = style / f"suit-{suit_index}"
@@ -75,6 +85,14 @@ class CardGenerator:
                 card.save(output / f"suit_{suit_index}_card_{rank}.png")
                 if sheet is not None:
                     sheet.paste(card, (rank_index * frame.width, suit_index * frame.height))
+
+        for index, artwork in enumerate(extras):
+            destination = output / artwork.name
+            if artwork.resolve() != destination.resolve():
+                copyfile(artwork, destination)
+            if sheet is not None:
+                card = fit(load_art(artwork), frame.size)
+                sheet.paste(card, (index * frame.width, config.total_suits * frame.height))
 
         if sheet is not None:
             sheet.save(output / "preview.png")

@@ -52,6 +52,21 @@ def test_custom_face_only_replaces_centre(art: Path, tmp_path: Path) -> None:
     assert not (output / "preview.png").exists()
 
 
+def test_optional_finished_cards_keep_their_bytes(art: Path, tmp_path: Path) -> None:
+    specials = art / "sample" / "specials"
+    specials.mkdir()
+    dragon = specials / "dragon.png"
+    Image.new("RGBA", (320, 480), "green").save(dragon)
+    output = tmp_path / "deck"
+    config = Config(style="sample", total_suits=1, card_values=["A"])
+    CardGenerator(config, art).generate_cards(output)
+
+    assert (output / "dragon.png").read_bytes() == dragon.read_bytes()
+    assert not (output / "phoenix.png").exists()
+    with Image.open(output / "preview.png") as sheet:
+        assert sheet.size == (320, 960)
+
+
 def test_missing_rank_art_reports_the_source_path(art: Path, tmp_path: Path) -> None:
     config = Config(style="sample", total_suits=1, card_values=["K"])
     (art / "sample" / "suit-0" / "K.png").unlink()
