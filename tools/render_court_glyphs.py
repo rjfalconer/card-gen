@@ -1,12 +1,12 @@
-"""Render the brush court letters using each suit's ace colours."""
+"""Render smooth court letters using each suit's ace colours."""
 
-from math import hypot, sin
+from math import hypot
 from pathlib import Path
 from statistics import median
 
 from PIL import Image, ImageDraw
 
-# Each cubic contains four (x, y, brush radius) control points.
+# Each cubic contains four (x, y, stroke radius) control points.
 GLYPHS = {
     "J": (
         (((76, 70, 12), (113, 82, 18), (185, 71, 12), (225, 56, 9)),),
@@ -33,13 +33,14 @@ GLYPHS = {
 
 
 def bezier_points(controls):
-    for index in range(25):
-        t = index / 24
+    steps = 96
+    for index in range(steps + 1):
+        t = index / steps
         weights = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t ** 2 * (1 - t), t ** 3)
         yield tuple(sum(value * weight for value, weight in zip(axis, weights)) for axis in zip(*controls))
 
 
-def stroke(draw, segments, scale, *, bristles):
+def stroke(draw, segments, scale):
     points = []
     for segment in segments:
         if points:
@@ -56,16 +57,8 @@ def stroke(draw, segments, scale, *, bristles):
         dx, dy = after[0] - before[0], after[1] - before[1]
         distance = hypot(dx, dy)
         nx, ny = -dy / distance, dx / distance
-        if bristles:
-            left_radius = radius + 1.2 * sin(index * 2.17) + 1.5 * sin(index * 0.66)
-            right_radius = radius + 1.4 * sin(index * 1.72 + 0.4) - 1.2 * sin(index * 0.85)
-        else:
-            # Keep the longer undulations, with matching phases at the join.
-            phase = index % (len(points) - 1) if closed else index
-            left_radius = radius + 0.7 * sin(phase * 0.66)
-            right_radius = radius - 0.6 * sin(phase * 0.85)
-        left.append(((x + left_radius * nx) * scale, (y + left_radius * ny) * scale))
-        right.append(((x - right_radius * nx) * scale, (y - right_radius * ny) * scale))
+        left.append(((x + radius * nx) * scale, (y + radius * ny) * scale))
+        right.append(((x - radius * nx) * scale, (y - radius * ny) * scale))
 
     draw.polygon(left + right[::-1], fill=255)
 
@@ -82,12 +75,11 @@ def colour_rows(ace):
 
 
 def render_glyph(rank, ace, colours):
-    # Retain the original jack and supersample the cleaner Q and K outlines.
-    scale = 3 if rank == "J" else 8
+    scale = 8
     coverage = Image.new("L", (270 * scale, 370 * scale))
     draw = ImageDraw.Draw(coverage)
     for segments in GLYPHS[rank]:
-        stroke(draw, segments, scale, bristles=rank == "J")
+        stroke(draw, segments, scale)
     coverage = coverage.resize(ace.size, Image.Resampling.LANCZOS)
     _, top, _, bottom = coverage.getbbox()
     result = Image.new("RGBA", ace.size)
