@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw, ImageFont
@@ -35,107 +36,188 @@ def read_card(folder, suit, rank):
     return load_art(folder / f"suit_{suit}_card_{rank}.png")
 
 
-# The highlighted group on each card uses the same horizontal and vertical
-# fractions as the renderer. A box can span several pips, e.g. a whole row.
-REFERENCE = [
-    ("A", "Centre letter", "Use a large copy of\nthe corner letter.", []),
-    ("2", "End pips", "Centre one pip at the top\nand one at the bottom.", [(0.5, 0, 0.5, 0)]),
-    ("3", "Centre pip", "Add an upright pip\nbetween the end pips.", [(0.5, 0.5, 0.5, 0.5)]),
-    ("4", "End pairs", "Place two pips at the top\nand two at the bottom.", [(0, 0, 1, 0)]),
-    ("5", "Pairs and centre", "Add an upright pip\nbetween the pairs.", [(0.5, 0.5, 0.5, 0.5)]),
-    ("6", "Middle pair", "Both pips on the centre\nline stay upright.", [(0, 0.5, 1, 0.5)]),
-    ("7", "Upper centre pip", "Add one pip a quarter\nof the way down.", [(0.5, 0.25, 0.5, 0.25)]),
-    ("8", "Inner pair", "Place the two inner pips\nat 1/4 and 3/4.", [(0.5, 0.25, 0.5, 0.75)]),
-    ("9", "Four per side", "Space each side in thirds.\nAdd one centre pip.", [(0, 0, 0, 1), (1, 0, 1, 1)]),
-    ("10", "Thirds and quarters", "Space the sides in thirds.\nAdd inner pips at 1/4 and 3/4.", [(0.5, 0.25, 0.5, 0.75)]),
+# Each group highlights one part of a real card. Positions are fractions
+# of the space a fitted pip can travel, measured from the top left.
+CENTRE = (0.5,)
+SIDES = (0, 1)
+GROUPS = [
+    ("A", "Centre letter", "Ace", (), (), "Centre the letter in\nthe printable area."),
+    ("2", "End singles", "2 and 3", CENTRE, (0, 1), "One pip at each end\nof the centre column."),
+    ("4", "End pairs", "4 to 10", SIDES, (0, 1), "Use both side columns\nat the top and bottom."),
+    ("3", "Centre single", "3, 5 and 9", CENTRE, (0.5,), "One upright pip halfway\nacross and down."),
+    ("6", "Middle pair", "6, 7 and 8", SIDES, (0.5,), "Both side pips stay\nupright at halfway."),
+    ("7", "Upper single", "7 only", CENTRE, (0.25,), "Halfway to the middle.\nNo lower partner."),
+    ("8", "Inner pair", "8 and 10", CENTRE, (0.25, 0.75), "Turn the upper pip 180°\nabout the card centre."),
+    ("10", "Inner side rows", "9 and 10", SIDES, (1 / 3, 2 / 3), "Divide each side into\nthree equal intervals."),
 ]
 
-
-def draw_scale(draw, rank, x, first, span):
-    divisions = 3 if rank == "9" else 4
-    draw.line((x, first, x, first + span), fill="#7798ae", width=3)
-    for tick in range(divisions + 1):
-        y = round(first + span * tick / divisions)
-        draw.line((x - 9, y, x + 9, y), fill="#7798ae", width=3)
-        if tick == 1 or (rank != "7" and tick == divisions - 1):
-            draw.ellipse((x - 8, y - 8, x + 8, y + 8), fill="#176093")
+INK = "#153044"
+BLUE = "#195f99"
+OUTLINE = "#399384"
+GUIDE = "#839cad"
+FRACTIONS = {0: "0", 0.25: "1/4", 1 / 3: "1/3", 0.5: "1/2", 2 / 3: "2/3", 0.75: "3/4", 1: "1"}
 
 
-def draw_reference(art_root, poker):
-    sheet = Image.new("RGB", (2200, 1500), "#f0f4f8")
-    draw = ImageDraw.Draw(sheet, "RGBA")
-    title = ImageFont.load_default(size=40)
-    detail = ImageFont.load_default(size=31)
+def text(draw, x, y, value, size=34, colour=INK, anchor="mm"):
+    font = ImageFont.load_default(size=size)
+    draw.multiline_text((x, y), value, fill=colour, font=font, anchor=anchor, align="center", spacing=9)
+
+
+def dashed(draw, a, b, colour=GUIDE):
+    x, y = a
+    dx, dy = b[0] - x, b[1] - y
+    count = max(1, max(abs(dx), abs(dy)) // 21)
+    for n in range(count):
+        start, end = n / count, (n + 0.55) / count
+        draw.line((x + dx * start, y + dy * start, x + dx * end, y + dy * end), fill=colour, width=3)
+
+
+def tint(pip, colour):
+    mark = Image.new("RGBA", pip.size, colour)
+    mark.putalpha(pip.getchannel("A"))
+    return mark
+
+
+def draw_diagrams(art_root, poker):
     config = Config()
+    generator = CardGenerator(config, art_root)
+    frame = load_art(art_root / "poker" / "frame.png")
+    w, h = frame.size
     suit = load_art(art_root / "poker" / "suit-0" / "suit.png")
     pip = fit(suit, (config.suit_indicator_width, config.suit_indicator_height))
-    # Use the visible heart bounds, excluding the transparent sides of its PNG.
-    start_x, _, end_x, _ = pip.getbbox()
-    left = config.frame_horizontal_margin
-    top = config.frame_vertical_margin
-    width = 356
-    for index, (rank, heading, description, boxes) in enumerate(REFERENCE):
-        x = 244 + index % 5 * 428
-        y = 168 if index < 5 else 716
-        caption = 46 if index < 5 else 1276
-        draw.text((x, caption), heading, fill="#142f43", font=title, anchor="mm")
-        draw.multiline_text(
-            (x, caption + 65), description, fill="#344e61", font=detail, anchor="mm", align="center", spacing=8
-        )
+    left, top = config.frame_horizontal_margin, config.frame_vertical_margin
+    area = (left, top, w - left, h - top)
+    dx, dy = w - 2 * left - pip.width, h - 2 * top - pip.height
+    lower = tint(pip, BLUE).transpose(Image.Transpose.ROTATE_180)
+    other = tint(pip, "#b4c5d1")
+    sheet = Image.new("RGB", (2240, 1860), "#f2f6f9")
+    draw = ImageDraw.Draw(sheet)
+    # The key uses the same fitted marks as the diagrams.
+    draw.rectangle((70, 40, 124, 83), outline=OUTLINE, width=4)
+    text(draw, 148, 60, "Printable area", 35, anchor="lm")
+    dashed(draw, (490, 62), (600, 62))
+    text(draw, 620, 60, "Halfway", 35, anchor="lm")
+    for x, mark, label in [(900, pip, "Upright"), (1250, lower, "Rotated 180°"), (1730, other, "Other pips")]:
+        icon = mark.resize((55, 55), Image.Resampling.LANCZOS)
+        sheet.paste(icon, (x, 34), icon)
+        text(draw, x + 72, 60, label, 35, anchor="lm")
+    draw.line((48, 120, 2192, 120), fill="#c6d4dc", width=2)
+
+    width = 376
+    scale = width / w
+    for index, (rank, heading, ranks, columns, rows, explanation) in enumerate(GROUPS):
+        col, row = index % 4, index // 4
+        cx = 290 + col * 552
+        y = 258 + row * 802
+        text(draw, cx, y - 87, heading, 44)
+        text(draw, cx, y - 37, ranks, 35, BLUE)
+        text(draw, cx, y + 605, explanation, 34)
+        x = cx - 32
         card = read_card(poker, 0, rank)
+        if rank != "A":
+            # Keep the unselected pips in view so each group has context.
+            card.paste(frame.crop(area), area)
+            generator._draw_pips(card, other, rank)
         place(sheet, card, x, y, width)
-        dx = card.width - 2 * left - pip.width
-        dy = card.height - 2 * top - pip.height
-        scale = width / card.width
-        for x1, y1, x2, y2 in boxes:
-            box = (
-                x - width // 2 + round((left + x1 * dx + start_x) * scale) - 5,
-                y + round((top + y1 * dy) * scale) - 6,
-                x - width // 2 + round((left + x2 * dx + end_x) * scale) + 5,
-                y + round((top + y2 * dy + pip.height) * scale) + 6,
-            )
-            draw.rounded_rectangle(box, radius=7, fill=(40, 125, 200, 24), outline="#176093", width=3)
+        card_left = x - width // 2
+        x0, y0 = card_left + round(left * scale), y + round(top * scale)
+        x1, y1 = card_left + round((w - left) * scale), y + round((h - top) * scale)
+        draw.rectangle((x0, y0, x1, y1), outline=OUTLINE, width=3)
+        if rank == "A":
+            continue
 
-        if rank in {"7", "8", "9", "10"}:
-            first = y + (top + pip.height / 2) * scale
-            draw_scale(draw, rank, x + width // 2 + 23, first, dy * scale)
+        ruler = x + width // 2 + 18
+        mid = y + round(h * scale / 2)
+        dashed(draw, (card_left, mid), (ruler, mid))
+        first = y + round((top + pip.height / 2) * scale)
+        last = y + round((top + dy + pip.height / 2) * scale)
+        draw.line((ruler, first, ruler, last), fill=GUIDE, width=3)
+        for fraction in sorted({0, 0.5, 1, *rows}):
+            line = y + round((top + round(fraction * dy) + pip.height / 2) * scale)
+            active = fraction in rows
+            colour = INK if active else "#597488"
+            if active and fraction != 0.5:
+                draw.line((x0, line, x1, line), fill="#a5bcca", width=2)
+            draw.line((ruler - 9, line, ruler + 9, line), fill=colour, width=4)
+            text(draw, ruler + 20, line, FRACTIONS[fraction], 30, colour, "lm")
+        for fraction in rows:
+            mark = lower if fraction > 0.5 else pip
+            for column in columns:
+                px = card_left + round((left + round(column * dx) + pip.width / 2) * scale)
+                py = y + round((top + round(fraction * dy)) * scale)
+                place(sheet, mark, px, py, round(pip.width * scale))
 
-        if index in (4, 9):
-            centre = y + round(card.height * scale / 2)
-            for start in range(28, sheet.width - 28, 24):
-                draw.line((start, centre, start + 14, centre), fill=(25, 105, 155, 145), width=3)
-
-    draw.rectangle((0, 1410, sheet.width, sheet.height), fill="#dae7f0")
-    key = ("Measure between the centres of the top and bottom rows.  "
-           "Pips on the dashed line stay upright.  Those below rotate 180°.")
-    draw.text((1100, 1454), key, font=detail, fill="#163d5c", anchor="mm")
-    return sheet
-
-
-def draw_layouts(art_root, poker):
-    sheet = canvas(760)
-    generator = CardGenerator(Config(style="poker"), art_root)
-    frame = load_art(art_root / "poker" / "frame.png")
-    hearts = load_art(art_root / "poker" / "suit-0" / "suit.png")
-
-    # Reveal the actual pip layer in two halves so the diagram tracks the renderer.
-    pips = Image.new("RGBA", frame.size)
-    generator._draw_pips(pips, hearts, "10")
-    upper = frame.copy()
-    upper.alpha_composite(pips.crop((0, 0, frame.width, frame.height // 2)))
-    stages = [
-        ("1. Frame", frame),
-        ("2. Upper pips", upper),
-        ("3. Rotate copies 180°", Image.alpha_composite(frame, pips)),
-        ("4. Corner indices", read_card(poker, 0, "10")),
+    draw.rectangle((0, 1732, 2240, 1860), fill="#deebf1")
+    dimensions = [
+        f"Frame {w} x {h} px",
+        f"Printable area {w - 2 * left} x {h - 2 * top} px",
+        f"Pip {pip.width} x {pip.height} px",
+        f"Travel {dx} x {dy} px",
     ]
-    for index, (title, card) in enumerate(stages):
-        x = 180 + index * 360
-        label(sheet, x, 40, title, "mm")
-        place(sheet, card, x, 76, 282)
+    text(draw, 1120, 1770, "     |     ".join(dimensions), 35)
+    text(draw, 1120, 1820, "Read each scale from the centre of the top pip to the centre of the bottom pip.", 34)
+    return sheet, draw_geometry(frame, pip, lower, config)
 
-    for index, rank in enumerate(range(2, 11)):
-        place(sheet, read_card(poker, 0, rank), 96 + index * 156, 530, 140)
+
+def draw_geometry(frame, pip, lower, config):
+    """Measure travel from pip centre to pip centre on the bundled frame."""
+    w, h = frame.size
+    mx, my = config.frame_horizontal_margin, config.frame_vertical_margin
+    pw, ph = w - 2 * mx, h - 2 * my
+    dx, dy = pw - pip.width, ph - pip.height
+    gap = 140
+    sheet = Image.new("RGB", (3 * (w + gap), h + 334), "#f2f6f9")
+    draw = ImageDraw.Draw(sheet)
+    top = 124
+    y0 = top + my + pip.height // 2
+    y1 = y0 + dy
+    ym = y0 + round(dy / 2)
+    for i, heading in enumerate(("The printable area", "Pip travel", "A half-turn")):
+        left = gap // 2 + i * (w + gap)
+        mid = left + w // 2
+        text(draw, mid, 61, heading, 52)
+        sheet.paste(frame, (left, top), frame)
+        draw.rectangle((left + mx, top + my, left + mx + pw, top + my + ph), outline=OUTLINE, width=5)
+        x0 = left + mx + pip.width // 2
+        x1 = x0 + dx
+
+        if i == 0:
+            text(draw, mid, top + my // 2, f"{my} px", 36, BLUE)
+            text(draw, left + mx // 2, ym, f"{mx}\npx", 36, BLUE)
+            draw.rectangle((left + mx, top + my, left + mx + pip.width, top + my + pip.height),
+                           fill="#fde6e6", outline="#ba3838", width=4)
+            sheet.paste(pip, (left + mx, top + my), pip)
+            text(draw, left + mx + pip.width + 24, y0, f"{pip.width} x {pip.height} px", 37, anchor="lm")
+            text(draw, mid, ym, f"{pw} x {ph} px", 52, OUTLINE)
+            text(draw, mid, y1 + pip.height // 2 + my // 2, f"{w} x {h} px frame", 36)
+            caption = "Measure in from the frame.\nThe whole pip square must fit."
+        elif i == 1:
+            draw.rectangle((x0, y0, x1, y1), fill="#e7f0f6", outline=BLUE, width=4)
+            dashed(draw, (x0, ym), (x1, ym))
+            dashed(draw, (mid, y0), (mid, y1))
+            text(draw, mid, y0 - 44, f"{dx} px", 40, BLUE)
+            text(draw, x1 + pip.width // 4, ym, f"{dy}\npx", 35, BLUE)
+            for x, label in zip((x0, mid, x1), ("0", "1/2", "1")):
+                text(draw, x, y1 + 43, label, 39)
+                for y in (y0, ym, y1):
+                    draw.ellipse((x - 10, y - 10, x + 10, y + 10), fill=BLUE)
+            for y, label in zip((y0, ym, y1), ("0", "1/2", "1")):
+                text(draw, x0 - 42, y, label, 39)
+            caption = (f"Across   {pw} - {pip.width} = {dx} px\n"
+                       f"Down   {ph} - {pip.height} = {dy} px")
+        else:
+            a = y0 + round(dy / 3)
+            b = y0 + round(2 * dy / 3)
+            dashed(draw, (left + mx, ym), (left + mx + pw, ym))
+            draw.line((x0, a, x1, b), fill=INK, width=5)
+            draw.ellipse((mid - 12, ym - 12, mid + 12, ym + 12), fill=INK)
+            text(draw, mid, ym - 64, "180°", 44)
+            for x, y, mark in ((x0, a, pip), (x1, b, lower)):
+                sheet.paste(mark, (x - pip.width // 2, y - pip.height // 2), mark)
+            text(draw, x0, a - 136, "(0, 1/3)", 41)
+            text(draw, x1, b + 136, "(1, 2/3)", 41, BLUE)
+            caption = "Swap left and right, top and bottom.\nTurn the pip upside down."
+        text(draw, mid, top + h + 97, caption, 41)
     return sheet
 
 
@@ -151,7 +233,7 @@ def render(art_root, output):
             letters = scratch / style
             pictures = scratch / f"{style}-illustrated"
             generator = CardGenerator(Config(style=style), art_root)
-            generator.generate_cards(letters, preview=False, specials_dir=empty)
+            generator.generate_cards(letters, preview=style == "poker", specials_dir=empty)
             generator = CardGenerator(Config(style=style, card_values=list("JQK")), art_root)
             generator.generate_cards(pictures, preview=False, illustrated=True, specials_dir=empty)
 
@@ -165,8 +247,11 @@ def render(art_root, output):
             for column, (suit, rank) in enumerate(COURTS):
                 place(illustrated, read_card(pictures, suit, rank), x + 138 + 228 * column, 68, 212)
 
-        draw_reference(art_root, scratch / "poker").save(output / "construction-reference.png")
-        draw_layouts(art_root, scratch / "poker").save(output / "pip-construction.png")
+        poker = scratch / "poker"
+        copyfile(poker / "preview.png", output / "sample-poker.png")
+        reference, geometry = draw_diagrams(art_root, poker)
+        reference.save(output / "construction-reference.png")
+        geometry.save(output / "pip-construction.png")
     decks.save(output / "sample-decks.png")
     illustrated.save(output / "sample-illustrated-courts.png")
 

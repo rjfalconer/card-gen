@@ -14,7 +14,7 @@ python -m card_gen --style poker --output bin/poker
 python -m card_gen --style tichu --output bin/tichu
 ```
 
-Open `preview.png` in either output directory to see the whole deck. Individual cards have names such as `suit_0_card_10.png`. Use `--no-preview` to skip the sheet.
+Open `preview.png` in either output directory to see the whole deck, as in this [Poker preview](doc/sample-poker.png). Individual cards have names such as `suit_0_card_10.png`. Use `--no-preview` to skip the sheet.
 
 The `card-gen` command and `python generate.py` accept the same options. The default output directory is `bin`. Use separate directories to keep one deck from overwriting another.
 
@@ -41,20 +41,21 @@ In Python, use `Config(royalty_size=(450, 650))`. A single integer such as `Conf
 
 ## Pip layouts
 
-The ace has a large centre letter. On cards 2 to 10, the large suit marks are called pips. Those on the centre line stay upright and those below it rotate 180°.
+The ace has a large centre letter. Cards 2 to 10 combine groups of suit marks called pips. The guide highlights one group at a time. Red pips are upright, blue pips are rotated 180° and grey pips belong to other groups on the same card.
 
-![Hearts from ace to ten with the end pips, middle rows and inner pairs highlighted. The scales beside 7 to 10 show the spacing between pip centres.](doc/construction-reference.png)
+![The ace and seven pip groups, with the ranks that use each group. Outlines mark the printable area and scales show positions from top to bottom.](doc/construction-reference.png)
 
-Measure from the centre of the top row to the centre of the bottom row. On 7, 8 and 10, the upper centre pip sits a quarter of the way down. On 8 and 10 it has a rotated partner three quarters of the way down. On 9 and 10 the four pips in each side column divide the same distance into thirds.
+The seven and eight share two end pairs and an upright middle pair. The seven adds one pip a quarter of the way down the centre column. The eight adds its rotated partner at three quarters. The ten keeps that inner pair and spaces four pips down each side at equal thirds.
 
-<details>
-<summary>How the ten of hearts is assembled</summary>
+### Measuring a position
 
-Rotating a copy of the five upper pips by 180° supplies the lower five. The generator adds the corner indices last.
+The 684 × 981 pixel frame has 100 pixel margins on all sides. This leaves a 484 × 781 pixel printable area. Subtract the fitted heart's 170 × 170 pixel square to find how far the pip can travel, 314 pixels across and 611 pixels down.
 
-![The ten of hearts built from a frame, five upper pips, five rotated pips and four corner indices, followed by the layouts for 2 to 10](doc/pip-construction.png)
+![The printable area inside the frame, the range of pip centres and the half-turn taking the left pip at one third to the right pip at two thirds.](doc/pip-construction.png)
 
-</details>
+For a position `(x, y)`, the top-left corner of the heart's square lands at `(100 + round(x × 314), 100 + round(y × 611))`. The upper pip on the seven is at `(1/2, 1/4)`, so its square starts at pixel `(257, 253)`.
+
+A half-turn takes `(x, y)` to `(1 − x, 1 − y)` and turns the pip upside down. Pips on the halfway line stay upright. The single upper pip on the seven has no lower partner.
 
 ## Custom artwork
 
@@ -115,6 +116,6 @@ python -m pytest
 
 Run `python tools/render_court_glyphs.py` to regenerate the J, Q and K lettering using each suit's ace colours.
 
-Run `python tools/render_readme.py` with Pillow 10.1 or later to rebuild the four README images in `doc/`. The script uses an empty specials directory so local special cards and backs stay out of the examples.
+Run `python tools/render_readme.py` with Pillow 10.1 or later to rebuild the five README images in `doc/`. The script uses an empty specials directory so local special cards and backs stay out of the examples.
 
 [MIT licence](LICENSE)
