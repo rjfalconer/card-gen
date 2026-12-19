@@ -53,6 +53,8 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
+Regenerate the letter artwork with `python tools/render_court_glyphs.py`. The script takes each suit's colour gradient from its existing ace.
+
 The numeric layouts use mirrored arrangements of suit marks. [Layout reference](doc/construction-reference.png)
 
 [MIT licence](LICENSE)
