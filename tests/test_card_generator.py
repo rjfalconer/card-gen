@@ -52,6 +52,37 @@ def test_custom_face_only_replaces_centre(art: Path, tmp_path: Path) -> None:
     assert not (output / "preview.png").exists()
 
 
+def test_illustrated_court_art_is_opt_in_and_custom_faces_take_precedence(art: Path, tmp_path: Path) -> None:
+    style = art / "sample"
+    shared = style / "illustrations"
+    shared.mkdir()
+    Image.new("RGBA", (70, 100), "green").save(shared / "J.png")
+    Image.new("RGBA", (70, 100), "green").save(shared / "K.png")
+    Image.new("RGBA", (70, 100), "green").save(shared / "A.png")
+    per_suit = style / "suit-0" / "illustrations"
+    per_suit.mkdir()
+    Image.new("RGBA", (70, 100), "blue").save(per_suit / "K.png")
+    custom = style / "suit-0" / "faces"
+    custom.mkdir()
+    Image.new("RGBA", (70, 100), "purple").save(custom / "Q.png")
+    Image.new("RGBA", (70, 100), "green").save(per_suit / "Q.png")
+    generator = CardGenerator(Config(style="sample", total_suits=1, card_values=list("JQKA")), art)
+    generator.generate_cards(tmp_path / "letters", preview=False)
+    generator.generate_cards(tmp_path / "illustrated", preview=False, illustrated=True)
+
+    expected = {
+        ("letters", "J"): (255, 0, 0, 255),
+        ("illustrated", "J"): (0, 128, 0, 255),
+        ("illustrated", "K"): (0, 0, 255, 255),
+        ("illustrated", "Q"): (128, 0, 128, 255),
+        ("illustrated", "A"): (255, 0, 0, 255),
+    }
+    for (deck, rank), centre in expected.items():
+        with Image.open(tmp_path / deck / f"suit_0_card_{rank}.png") as card:
+            assert card.getpixel((160, 240)) == centre
+            assert card.getpixel((45, 96)) == (255, 0, 0, 255)
+
+
 def test_optional_finished_cards_keep_their_bytes(art: Path, tmp_path: Path) -> None:
     specials = art / "sample" / "specials"
     specials.mkdir()

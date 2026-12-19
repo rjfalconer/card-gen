@@ -56,6 +56,7 @@ class CardGenerator:
         *,
         specials_dir: Path | str | None = None,
         preview: bool = True,
+        illustrated: bool = False,
     ) -> None:
         config = self.config
         config.validate()
@@ -81,7 +82,7 @@ class CardGenerator:
             suit_dir = style / f"suit-{suit_index}"
             suit = load_art(suit_dir / "suit.png")
             for rank_index, rank in enumerate(config.card_values):
-                card = self._build_card(frame, suit, suit_dir, rank)
+                card = self._build_card(frame, suit, suit_dir, rank, illustrated=illustrated)
                 card.save(output / f"suit_{suit_index}_card_{rank}.png")
                 if sheet is not None:
                     sheet.paste(card, (rank_index * frame.width, suit_index * frame.height))
@@ -98,13 +99,17 @@ class CardGenerator:
             sheet.save(output / "preview.png")
 
     def _build_card(
-        self, frame: Image.Image, suit: Image.Image, suit_dir: Path, rank: str
+        self, frame: Image.Image, suit: Image.Image, suit_dir: Path, rank: str, *, illustrated: bool
     ) -> Image.Image:
         config = self.config
         card = frame.copy()
         glyph = load_art(suit_dir / f"{rank}.png")
         if rank in FACE_RANKS:
             portrait = suit_dir / "faces" / f"{rank}.png"
+            if illustrated and rank != "A" and not portrait.is_file():
+                portrait = suit_dir / "illustrations" / f"{rank}.png"
+                if not portrait.is_file():
+                    portrait = suit_dir.parent / "illustrations" / f"{rank}.png"
             artwork = load_art(portrait) if portrait.is_file() else glyph
             face = fit(artwork, (config.royalty_size, config.royalty_size))
             card.alpha_composite(face, ((card.width - face.width) // 2, (card.height - face.height) // 2))

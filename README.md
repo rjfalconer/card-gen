@@ -46,6 +46,10 @@ For a Tichu deck, supply any of `dog.png`, `dragon.png`, `mj.png`, `phoenix.png`
 python -m card_gen --style tichu --specials C:\codex\tichu\cards --output bin/tichu
 ```
 
+## Illustrated courts
+
+Pass `--illustrated` to use the included artwork on J, Q and K. The poker style uses traditional courts and Tichu uses historical Chinese portraits. A suit can supply rank PNGs under its own `illustrations/` directory or use the shared `illustrations/` under its style. Suit-specific `faces/` customisations take precedence in either mode. The corner glyphs and the ace stay the same. [Artwork credits](art/ARTWORK.md)
+
 ## Development
 
 ```sh
