@@ -17,11 +17,11 @@ GLYPHS = {
     ),
     "Q": (
         (
-            ((187, 76, 12), (120, 25, 21), (61, 79, 25), (46, 166, 22)),
+            ((187, 76, 15), (120, 25, 21), (61, 79, 25), (46, 166, 22)),
             ((46, 166, 22), (30, 247, 25), (62, 309, 21), (132, 302, 19)),
             ((132, 302, 19), (200, 295, 26), (235, 225, 23), (228, 151, 20)),
+            ((228, 151, 20), (224, 110, 18), (206, 90, 13), (187, 76, 15)),
         ),
-        (((228, 156, 20), (223, 107, 19), (203, 84, 16), (173, 64, 14)),),
         (((141, 251, 12), (158, 266, 15), (183, 326, 22), (245, 349, 11)),),
     ),
     "K": (
@@ -39,7 +39,7 @@ def bezier_points(controls):
         yield tuple(sum(value * weight for value, weight in zip(axis, weights)) for axis in zip(*controls))
 
 
-def stroke(draw, segments, scale):
+def stroke(draw, segments, scale, *, bristles):
     points = []
     for segment in segments:
         if points:
@@ -47,15 +47,23 @@ def stroke(draw, segments, scale):
         points.extend(bezier_points(segment))
 
     left, right = [], []
+    # The Q bowl closes on itself. Use the same tangent on both sides of the join.
+    closed = points[0] == points[-1]
+    first, last = (points[-2], points[1]) if closed else (points[0], points[-1])
+    padded = [first, *points, last]
     for index, (x, y, radius) in enumerate(points):
-        before = points[max(0, index - 1)]
-        after = points[min(len(points) - 1, index + 1)]
+        before, after = padded[index], padded[index + 2]
         dx, dy = after[0] - before[0], after[1] - before[1]
         distance = hypot(dx, dy)
         nx, ny = -dy / distance, dx / distance
-        # Vary the two edges independently to give the stroke bristle marks.
-        left_radius = radius + 1.2 * sin(index * 2.17) + 1.5 * sin(index * 0.66)
-        right_radius = radius + 1.4 * sin(index * 1.72 + 0.4) - 1.2 * sin(index * 0.85)
+        if bristles:
+            left_radius = radius + 1.2 * sin(index * 2.17) + 1.5 * sin(index * 0.66)
+            right_radius = radius + 1.4 * sin(index * 1.72 + 0.4) - 1.2 * sin(index * 0.85)
+        else:
+            # Keep the longer undulations, with matching phases at the join.
+            phase = index % (len(points) - 1) if closed else index
+            left_radius = radius + 0.7 * sin(phase * 0.66)
+            right_radius = radius - 0.6 * sin(phase * 0.85)
         left.append(((x + left_radius * nx) * scale, (y + left_radius * ny) * scale))
         right.append(((x - right_radius * nx) * scale, (y - right_radius * ny) * scale))
 
@@ -74,11 +82,12 @@ def colour_rows(ace):
 
 
 def render_glyph(rank, ace, colours):
-    scale = 3
+    # Retain the original jack and supersample the cleaner Q and K outlines.
+    scale = 3 if rank == "J" else 8
     coverage = Image.new("L", (270 * scale, 370 * scale))
     draw = ImageDraw.Draw(coverage)
     for segments in GLYPHS[rank]:
-        stroke(draw, segments, scale)
+        stroke(draw, segments, scale, bristles=rank == "J")
     coverage = coverage.resize(ace.size, Image.Resampling.LANCZOS)
     _, top, _, bottom = coverage.getbbox()
     result = Image.new("RGBA", ace.size)
