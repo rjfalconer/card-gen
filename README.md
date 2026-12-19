@@ -43,12 +43,22 @@ The frame sets the size of the finished card. Suit marks and rank glyphs are siz
 For a Tichu deck, supply any of `dog.png`, `dragon.png`, `mj.png`, `phoenix.png` and `back.png` as finished cards. Put them in `art/tichu/specials/` or pass the directory with `--specials`. Files present there are copied as supplied and included in the preview.
 
 ```powershell
-python -m card_gen --style tichu --specials C:\codex\tichu\cards --output bin/tichu
+python -m card_gen --style tichu --specials path/to/specials --output bin/tichu
 ```
+
+## Court size
+
+The centre artwork on J, Q, K and A fits inside the frame's printable area by default. Use `--court-size WIDTH HEIGHT` to set the maximum width and height in pixels. The generator centres the artwork and preserves its aspect ratio.
+
+```sh
+python -m card_gen --style poker --illustrated --court-size 450 650 --output bin/poker
+```
+
+In Python, pass `Config(royalty_size=(450, 650))`. An integer such as `Config(royalty_size=300)` sets both dimensions to the same value.
 
 ## Illustrated courts
 
-Pass `--illustrated` to use the included artwork on J, Q and K. The poker style uses traditional courts and Tichu uses historical Chinese portraits. A suit can supply rank PNGs under its own `illustrations/` directory or use the shared `illustrations/` under its style. Suit-specific `faces/` customisations take precedence in either mode. The corner glyphs and the ace stay the same. [Artwork credits](art/ARTWORK.md)
+Pass `--illustrated` to use the included artwork on J, Q and K. The poker style uses traditional courts and Tichu uses historical Chinese portraits. A suit can supply rank PNGs under its own `illustrations/` directory or use the shared `illustrations/` under its style. Suit-specific `faces/` customisations take precedence in either mode. Both modes use the same corner glyphs and ace artwork. [Artwork credits](art/ARTWORK.md)
 
 ## Development
 

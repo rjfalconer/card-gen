@@ -14,11 +14,19 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("bin"))
     parser.add_argument("--specials", type=Path, help="directory of optional finished cards and back")
     parser.add_argument("--illustrated", action="store_true", help="use optional court illustrations")
+    parser.add_argument(
+        "--court-size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
+        help="centre artwork bounds in pixels for J, Q, K and A (default: printable area)",
+    )
     parser.add_argument("--no-preview", action="store_true")
     args = parser.parse_args()
 
     try:
-        generator = CardGenerator(Config(style=args.style), args.art_root)
+        court_size = None
+        if args.court_size is not None:
+            width, height = args.court_size
+            court_size = (width, height)
+        generator = CardGenerator(Config(style=args.style, royalty_size=court_size), args.art_root)
         generator.generate_cards(
             args.output, specials_dir=args.specials, preview=not args.no_preview, illustrated=args.illustrated
         )

@@ -83,6 +83,31 @@ def test_illustrated_court_art_is_opt_in_and_custom_faces_take_precedence(art: P
             assert card.getpixel((45, 96)) == (255, 0, 0, 255)
 
 
+@pytest.mark.parametrize(
+    ("size", "expected_extent"),
+    [(None, (120, 240)), (60, (30, 60)), ((80, 100), (50, 100)), ((70, 170), (70, 140))],
+)
+def test_court_art_fits_the_centred_bounds(
+    art: Path, tmp_path: Path, size: int | tuple[int, int] | None, expected_extent: tuple[int, int]
+) -> None:
+    suit = art / "sample" / "suit-0"
+    faces = suit / "faces"
+    faces.mkdir()
+    Image.new("RGBA", (30, 60), "green").save(faces / "K.png")
+    config = Config(style="sample", total_suits=1, card_values=["K"], royalty_size=size)
+    output = tmp_path / "deck"
+    CardGenerator(config, art).generate_cards(output, preview=False)
+
+    with Image.open(output / "suit_0_card_K.png") as card:
+        assert card.getpixel((45, 96)) == (255, 0, 0, 255)
+        green_pixels = card.getchannel("R").point(lambda red: 255 if red == 0 else 0)
+        green_pixels = green_pixels.crop((100, 100, 220, 380))
+        width, height = expected_extent
+        assert green_pixels.getbbox() == (
+            (120 - width) // 2, (280 - height) // 2, (120 + width) // 2, (280 + height) // 2
+        )
+
+
 def test_optional_finished_cards_keep_their_bytes(art: Path, tmp_path: Path) -> None:
     specials = art / "sample" / "specials"
     specials.mkdir()

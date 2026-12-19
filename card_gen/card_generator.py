@@ -62,8 +62,12 @@ class CardGenerator:
         config.validate()
         style = self.art_root / config.style
         frame = load_art(style / "frame.png")
-        if frame.width <= 2 * config.frame_horizontal_margin or frame.height <= 2 * config.frame_vertical_margin:
+        printable_width = frame.width - 2 * config.frame_horizontal_margin
+        printable_height = frame.height - 2 * config.frame_vertical_margin
+        if min(printable_width, printable_height) <= 0:
             raise ValueError("The frame must have space inside the printable margins")
+        size = config.royalty_size
+        court_size = (size, size) if isinstance(size, int) else size or (printable_width, printable_height)
 
         supplied = Path(specials_dir) if specials_dir is not None else style / "specials"
         if specials_dir is not None and not supplied.is_dir():
@@ -82,7 +86,7 @@ class CardGenerator:
             suit_dir = style / f"suit-{suit_index}"
             suit = load_art(suit_dir / "suit.png")
             for rank_index, rank in enumerate(config.card_values):
-                card = self._build_card(frame, suit, suit_dir, rank, illustrated=illustrated)
+                card = self._build_card(frame, suit, suit_dir, rank, court_size, illustrated=illustrated)
                 card.save(output / f"suit_{suit_index}_card_{rank}.png")
                 if sheet is not None:
                     sheet.paste(card, (rank_index * frame.width, suit_index * frame.height))
@@ -99,9 +103,15 @@ class CardGenerator:
             sheet.save(output / "preview.png")
 
     def _build_card(
-        self, frame: Image.Image, suit: Image.Image, suit_dir: Path, rank: str, *, illustrated: bool
+        self,
+        frame: Image.Image,
+        suit: Image.Image,
+        suit_dir: Path,
+        rank: str,
+        court_size: tuple[int, int],
+        *,
+        illustrated: bool,
     ) -> Image.Image:
-        config = self.config
         card = frame.copy()
         glyph = load_art(suit_dir / f"{rank}.png")
         if rank in FACE_RANKS:
@@ -111,7 +121,7 @@ class CardGenerator:
                 if not portrait.is_file():
                     portrait = suit_dir.parent / "illustrations" / f"{rank}.png"
             artwork = load_art(portrait) if portrait.is_file() else glyph
-            face = fit(artwork, (config.royalty_size, config.royalty_size))
+            face = fit(artwork, court_size)
             card.alpha_composite(face, ((card.width - face.width) // 2, (card.height - face.height) // 2))
         else:
             self._draw_pips(card, suit, rank)

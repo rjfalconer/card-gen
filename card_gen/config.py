@@ -10,7 +10,7 @@ class Config:
     card_values: list[str] = field(default_factory=lambda: list(RANKS))
     total_suits: int = 4
     style: str = "poker"
-    royalty_size: int = 300
+    royalty_size: int | tuple[int, int] | None = None
     frame_horizontal_margin: int = 100
     frame_vertical_margin: int = 100
     indicator_number_margin: int = 10
@@ -36,8 +36,16 @@ class Config:
         if len(set(self.card_values)) != len(self.card_values):
             raise ValueError("card_values cannot contain duplicates")
 
+        if isinstance(self.royalty_size, tuple):
+            if len(self.royalty_size) != 2 or any(
+                not isinstance(dimension, int) or dimension <= 0 for dimension in self.royalty_size
+            ):
+                raise ValueError("royalty_size must contain a positive width and height")
+        elif self.royalty_size is not None and (not isinstance(self.royalty_size, int) or self.royalty_size <= 0):
+            raise ValueError("royalty_size must be positive")
+
         for name, value in vars(self).items():
             if name.endswith("_margin") and value < 0:
                 raise ValueError(f"{name} cannot be negative")
-            if name.endswith(("_width", "_height", "_size")) and value <= 0:
+            if name.endswith(("_width", "_height")) and value <= 0:
                 raise ValueError(f"{name} must be positive")
