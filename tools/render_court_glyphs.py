@@ -1,12 +1,12 @@
-"""Render the brush court letters using each suit's ace colours."""
+"""Render smooth court letters using each suit's ace colours."""
 
-from math import hypot, sin
+from math import hypot
 from pathlib import Path
 from statistics import median
 
 from PIL import Image, ImageDraw
 
-# Each cubic contains four (x, y, brush radius) control points.
+# Each cubic contains four (x, y, stroke radius) control points.
 GLYPHS = {
     "J": (
         (((76, 70, 12), (113, 82, 18), (185, 71, 12), (225, 56, 9)),),
@@ -17,11 +17,11 @@ GLYPHS = {
     ),
     "Q": (
         (
-            ((187, 76, 12), (120, 25, 21), (61, 79, 25), (46, 166, 22)),
+            ((187, 76, 15), (120, 25, 21), (61, 79, 25), (46, 166, 22)),
             ((46, 166, 22), (30, 247, 25), (62, 309, 21), (132, 302, 19)),
             ((132, 302, 19), (200, 295, 26), (235, 225, 23), (228, 151, 20)),
+            ((228, 151, 20), (224, 110, 18), (206, 90, 13), (187, 76, 15)),
         ),
-        (((228, 156, 20), (223, 107, 19), (203, 84, 16), (173, 64, 14)),),
         (((141, 251, 12), (158, 266, 15), (183, 326, 22), (245, 349, 11)),),
     ),
     "K": (
@@ -33,8 +33,9 @@ GLYPHS = {
 
 
 def bezier_points(controls):
-    for index in range(25):
-        t = index / 24
+    steps = 96
+    for index in range(steps + 1):
+        t = index / steps
         weights = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t ** 2 * (1 - t), t ** 3)
         yield tuple(sum(value * weight for value, weight in zip(axis, weights)) for axis in zip(*controls))
 
@@ -47,17 +48,17 @@ def stroke(draw, segments, scale):
         points.extend(bezier_points(segment))
 
     left, right = [], []
+    # The Q bowl closes on itself. Use the same tangent on both sides of the join.
+    closed = points[0] == points[-1]
+    first, last = (points[-2], points[1]) if closed else (points[0], points[-1])
+    padded = [first, *points, last]
     for index, (x, y, radius) in enumerate(points):
-        before = points[max(0, index - 1)]
-        after = points[min(len(points) - 1, index + 1)]
+        before, after = padded[index], padded[index + 2]
         dx, dy = after[0] - before[0], after[1] - before[1]
         distance = hypot(dx, dy)
         nx, ny = -dy / distance, dx / distance
-        # Vary the two edges independently to give the stroke bristle marks.
-        left_radius = radius + 1.2 * sin(index * 2.17) + 1.5 * sin(index * 0.66)
-        right_radius = radius + 1.4 * sin(index * 1.72 + 0.4) - 1.2 * sin(index * 0.85)
-        left.append(((x + left_radius * nx) * scale, (y + left_radius * ny) * scale))
-        right.append(((x - right_radius * nx) * scale, (y - right_radius * ny) * scale))
+        left.append(((x + radius * nx) * scale, (y + radius * ny) * scale))
+        right.append(((x - radius * nx) * scale, (y - radius * ny) * scale))
 
     draw.polygon(left + right[::-1], fill=255)
 
@@ -74,7 +75,7 @@ def colour_rows(ace):
 
 
 def render_glyph(rank, ace, colours):
-    scale = 3
+    scale = 8
     coverage = Image.new("L", (270 * scale, 370 * scale))
     draw = ImageDraw.Draw(coverage)
     for segments in GLYPHS[rank]:
